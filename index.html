@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goal Fidelity φ(t) — A Unified Framework for Long-Horizon Agent Failures</title>
+    <meta name="description" content="Goal Fidelity φ(t) = I(A_t; G | E_{<t}) — a unified scalar framework for diagnosing reward hacking, goal drifting, and goal degradation in long-horizon LLM agents.">
+    
+    <!-- KaTeX for math -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {
+            delimiters: [
+                {left: '$$', right: '$$', display: true},
+                {left: '$', right: '$', display: false}
+            ]
+        });"></script>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg: #fafaf8;
+            --text: #1a1a1a;
+            --text-dim: #666;
+            --text-light: #999;
+            --accent: #2563eb;
+            --accent-dim: #3b82f6;
+            --border: #e5e5e5;
+            --card-bg: #ffffff;
+            --code-bg: #f5f5f0;
+            --tag-bg: #eef2ff;
+            --tag-text: #3730a3;
+            --green: #059669;
+            --amber: #d97706;
+            --red: #dc2626;
+            --section-gap: 4rem;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0c0c10;
+                --text: #e5e5e5;
+                --text-dim: #999;
+                --text-light: #666;
+                --accent: #60a5fa;
+                --accent-dim: #93c5fd;
+                --border: #2a2a30;
+                --card-bg: #16161c;
+                --code-bg: #1a1a22;
+                --tag-bg: #1e1b4b;
+                --tag-text: #a5b4fc;
+                --green: #34d399;
+                --amber: #fbbf24;
+                --red: #f87171;
+            }
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        html {
+            font-size: 17px;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Crimson Pro', Georgia, serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.75;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Navigation */
+        nav {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: var(--bg);
+            border-bottom: 1px solid var(--border);
+            z-index: 100;
+            backdrop-filter: blur(12px);
+            background: color-mix(in srgb, var(--bg) 85%, transparent);
+        }
+
+        nav .nav-inner {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 0.75rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.82rem;
+        }
+
+        nav .nav-title {
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: -0.02em;
+        }
+
+        nav .nav-links {
+            display: flex;
+            gap: 1.5rem;
+        }
+
+        nav .nav-links a {
+            color: var(--text-dim);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+
+        nav .nav-links a:hover {
+            color: var(--accent);
+        }
+
+        /* Main content */
+        main {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 6rem 2rem 4rem;
+        }
+
+        /* Header */
+        .header {
+            margin-bottom: var(--section-gap);
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .header h1 {
+            font-family: 'Inter', sans-serif;
+            font-size: 2.2rem;
+            font-weight: 700;
+            line-height: 1.2;
+            letter-spacing: -0.03em;
+            margin-bottom: 1rem;
+        }
+
+        .header .subtitle {
+            font-size: 1.15rem;
+            color: var(--text-dim);
+            font-style: italic;
+            margin-bottom: 1.5rem;
+        }
+
+        .header .meta {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            color: var(--text-light);
+            display: flex;
+            gap: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .header .meta span {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .tag {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.75rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            background: var(--tag-bg);
+            color: var(--tag-text);
+            font-weight: 500;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: var(--section-gap);
+        }
+
+        h2 {
+            font-family: 'Inter', sans-serif;
+            font-size: 1.4rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            margin-bottom: 1.25rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h3 {
+            font-family: 'Inter', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-top: 1.75rem;
+            margin-bottom: 0.75rem;
+        }
+
+        p {
+            margin-bottom: 1rem;
+        }
+
+        /* Key insight boxes */
+        .insight {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            border-radius: 6px;
+            padding: 1.25rem 1.5rem;
+            margin: 1.5rem 0;
+        }
+
+        .insight.warning {
+            border-left-color: var(--amber);
+        }
+
+        .insight.critical {
+            border-left-color: var(--red);
+        }
+
+        .insight.success {
+            border-left-color: var(--green);
+        }
+
+        .insight-label {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--accent);
+            margin-bottom: 0.5rem;
+        }
+
+        .insight.warning .insight-label { color: var(--amber); }
+        .insight.critical .insight-label { color: var(--red); }
+        .insight.success .insight-label { color: var(--green); }
+
+        /* Lists */
+        ul, ol {
+            margin-bottom: 1rem;
+            padding-left: 1.5rem;
+        }
+
+        li {
+            margin-bottom: 0.4rem;
+        }
+
+        /* Math display */
+        .math-block {
+            background: var(--code-bg);
+            border-radius: 6px;
+            padding: 1.25rem 1.5rem;
+            margin: 1.5rem 0;
+            overflow-x: auto;
+            text-align: center;
+        }
+
+        /* Comparison table */
+        .comparison {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5rem 0;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.88rem;
+        }
+
+        .comparison th, .comparison td {
+            padding: 0.75rem 1rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .comparison th {
+            font-weight: 600;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-dim);
+            background: var(--code-bg);
+        }
+
+        .comparison tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Analogy arrows */
+        .analogy {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 0.5rem;
+            align-items: center;
+            margin: 1rem 0;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.9rem;
+        }
+
+        .analogy .arrow {
+            color: var(--text-light);
+            font-size: 1.2rem;
+        }
+
+        .analogy .left, .analogy .right {
+            padding: 0.5rem 0.75rem;
+            background: var(--code-bg);
+            border-radius: 4px;
+        }
+
+        /* Code blocks */
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85em;
+            background: var(--code-bg);
+            padding: 0.15rem 0.4rem;
+            border-radius: 3px;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border-radius: 6px;
+            padding: 1rem 1.25rem;
+            margin: 1rem 0;
+            overflow-x: auto;
+            font-size: 0.85rem;
+            line-height: 1.6;
+        }
+
+        pre code {
+            background: none;
+            padding: 0;
+        }
+
+        /* Diagram */
+        .diagram {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 2rem;
+            margin: 1.5rem 0;
+            text-align: center;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .diagram svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Footer */
+        footer {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem;
+            border-top: 1px solid var(--border);
+            font-family: 'Inter', sans-serif;
+            font-size: 0.82rem;
+            color: var(--text-light);
+            text-align: center;
+        }
+
+        footer a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+
+        /* Strong / em */
+        strong {
+            font-weight: 600;
+        }
+
+        em {
+            font-style: italic;
+        }
+
+        a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        /* Responsive */
+        @media (max-width: 640px) {
+            html { font-size: 16px; }
+            .header h1 { font-size: 1.7rem; }
+            main { padding: 5rem 1.25rem 3rem; }
+            nav .nav-links { gap: 1rem; font-size: 0.78rem; }
+            .analogy { grid-template-columns: 1fr; }
+            .analogy .arrow { transform: rotate(90deg); justify-self: center; }
+        }
+
+        /* Section number decoration */
+        .section-num {
+            font-family: 'Inter', sans-serif;
+            font-weight: 700;
+            color: var(--accent);
+            margin-right: 0.5rem;
+        }
+
+        /* Two-column layout for verdict */
+        .verdict-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        .verdict-grid > div {
+            padding: 1rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--card-bg);
+        }
+
+        .verdict-grid h4 {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+        }
+
+        .verdict-grid ul {
+            font-size: 0.92rem;
+            padding-left: 1.2rem;
+        }
+
+        @media (max-width: 640px) {
+            .verdict-grid { grid-template-columns: 1fr; }
+        }
+
+        /* Smooth fade in */
+        section {
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="nav-inner">
+        <span class="nav-title">φ(t) Framework</span>
+        <div class="nav-links">
+            <a href="#problem">Problem</a>
+            <a href="#resnet">ResNet Analogy</a>
+            <a href="#formulation">Formulation</a>
+            <a href="#rl-reward">RL Reward</a>
+            <a href="#rsi">RSI Connection</a>
+            <a href="#critique">Critique</a>
+            <a href="#reconstruction">Reconstruction</a>
+        </div>
+    </div>
+</nav>
+
+<main>
+    <!-- Header -->
+    <div class="header">
+        <h1>Goal Fidelity $\varphi(t)$<br>A Unified Framework for Long-Horizon Agent Failures</h1>
+        <p class="subtitle">
+            Unifying reward hacking, goal drifting, and goal degradation through a single scalar — 
+            and what's actually wrong with this idea.
+        </p>
+        <div class="meta">
+            <span>Bingchen Zhao &amp; 沙沙</span>
+            <span>March–April 2026</span>
+            <span>Working Notes</span>
+        </div>
+        <div class="tags">
+            <span class="tag">LLM Agents</span>
+            <span class="tag">Goal Fidelity</span>
+            <span class="tag">Reward Hacking</span>
+            <span class="tag">Process Reward</span>
+            <span class="tag">Recursive Self-Improvement</span>
+            <span class="tag">Information Theory</span>
+        </div>
+    </div>
+
+    <!-- Part 1: The Problem -->
+    <section id="problem">
+        <h2><span class="section-num">1</span> The Core Problem: Bandwidth Asymmetry</h2>
+        
+        <p>
+            Long-horizon LLM agents exhibit three characteristic failure modes:
+        </p>
+
+        <ol>
+            <li><strong>Stuck</strong> — the agent stops making progress entirely</li>
+            <li><strong>Goal Degradation</strong> — the agent lowers the bar, declaring victory prematurely</li>
+            <li><strong>Goal Drift</strong> — the agent substitutes a new goal (e.g., idea doesn't work → pivots to hyperparameter search)</li>
+        </ol>
+
+        <div class="insight">
+            <div class="insight-label">Key Insight</div>
+            <p style="margin-bottom:0">
+                <strong>Bandwidth asymmetry.</strong> The human goal is a low-bandwidth signal appearing exactly once (step 0). 
+                Environment feedback is high-bandwidth, arriving at every step. The agent's attention is naturally 
+                pulled toward recent, salient feedback — the goal signal decays.
+            </p>
+        </div>
+
+        <p>
+            This is not the agent being "dumb." It is an <em>information-theoretic structural problem</em>: 
+            the goal, as input tokens, gets diluted by the weight of subsequent information in the context window.
+            Inspired by DeepMind's "Subgoal-driven Framework for Long-Horizon LLM Agents."
+        </p>
+    </section>
+
+    <!-- Part 2: ResNet Analogy -->
+    <section id="resnet">
+        <h2><span class="section-num">2</span> The ResNet Analogy</h2>
+
+        <p>
+            The core insight (due to Bingchen): this problem is <em>isomorphic</em> to what ResNet solved.
+        </p>
+
+        <div class="analogy">
+            <div class="left"><strong>ResNet:</strong> Early-layer gradients decay through deep nonlinear transformations</div>
+            <div class="arrow">⟺</div>
+            <div class="right"><strong>Agent:</strong> Goal signal (step 0) decays through t steps of environment interaction</div>
+        </div>
+
+        <table class="comparison">
+            <thead>
+                <tr>
+                    <th>Concept</th>
+                    <th>Deep Networks</th>
+                    <th>Long-Horizon Agents</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Input signal</td>
+                    <td>Input gradient (early layer)</td>
+                    <td>Goal (step 0)</td>
+                </tr>
+                <tr>
+                    <td>Accumulated noise</td>
+                    <td>Nonlinear transforms (each layer)</td>
+                    <td>Environment feedback (each step)</td>
+                </tr>
+                <tr>
+                    <td>Signal decay</td>
+                    <td>Vanishing gradient</td>
+                    <td>Goal fidelity erosion</td>
+                </tr>
+                <tr>
+                    <td>Fix</td>
+                    <td>Residual connection</td>
+                    <td>Skip connection for goal (?)</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="insight warning">
+            <div class="insight-label">Caveat — See §6</div>
+            <p style="margin-bottom:0">
+                This analogy is beautiful but potentially misleading for method design. 
+                Gradient vanishing is a <em>numerical signal-path</em> problem; goal signal decay is an 
+                <em>attention saliency competition</em> problem. The goal tokens are still in context — 
+                they haven't been numerically compressed. More on this in the critique.
+            </p>
+        </div>
+    </section>
+
+    <!-- Part 3: Formulation -->
+    <section id="formulation">
+        <h2><span class="section-num">3</span> Unified Formulation: $\varphi(t) = I(A_t;\, G \mid E_{&lt;t})$</h2>
+
+        <p>
+            Define <strong>Goal Fidelity</strong> $\varphi(t)$ as the conditional mutual information between 
+            the agent's action $A_t$ at step $t$ and the original goal $G$, given the history of environment 
+            observations $E_{&lt;t}$:
+        </p>
+
+        <div class="math-block">
+            $$\varphi(t) \;=\; I(A_t;\, G \mid E_{<t})$$
+        </div>
+
+        <p>
+            <strong>Intuition:</strong> $\varphi(t)$ measures how much information in the current action is driven by 
+            the original goal, as opposed to being driven by environmental inertia.
+        </p>
+
+        <h3>Three Failure Modes as $\varphi$ Decay Patterns</h3>
+
+        <table class="comparison">
+            <thead>
+                <tr>
+                    <th>Failure Mode</th>
+                    <th>$|\varphi(t)|$</th>
+                    <th>Direction</th>
+                    <th>Root Cause</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Stuck</strong></td>
+                    <td>→ 0 (abrupt, step function)</td>
+                    <td>N/A</td>
+                    <td>Action space collapse</td>
+                </tr>
+                <tr>
+                    <td><strong>Goal Degradation</strong></td>
+                    <td>→ 0 (smooth, $\propto e^{-\lambda t}$)</td>
+                    <td>Preserved</td>
+                    <td>Goal signal bandwidth erosion</td>
+                </tr>
+                <tr>
+                    <td><strong>Goal Drift</strong></td>
+                    <td>≠ 0</td>
+                    <td>Rotates away</td>
+                    <td>Goal replacement by env attractor</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="math-block">
+            $$\text{Design criterion: } \varphi(t) > \varepsilon, \;\;\forall\, t$$
+        </div>
+    </section>
+
+    <!-- Part 4: RL Reward -->
+    <section id="rl-reward">
+        <h2><span class="section-num">4</span> $\varphi(t)$ as RL Reward Signal</h2>
+
+        <p>
+            If $\varphi(t)$ can be estimated (even approximately), it is a natural <em>process reward</em>.
+        </p>
+
+        <h3>Why Process Reward Matters</h3>
+        <p>
+            Standard RL uses outcome reward — did the final result succeed? For a 100-step trajectory, 
+            outcome reward gives one bit of signal. $\varphi$-reward tells you that <em>step 47 is where things 
+            went wrong</em>. This is a qualitative improvement in credit assignment for long-horizon tasks.
+        </p>
+
+        <div class="math-block">
+            $$R(\tau) = \alpha \cdot r_{\text{outcome}} + \beta \cdot \sum_{t} \hat{\varphi}(t)$$
+        </div>
+
+        <h3>Approximation Methods</h3>
+
+        <p><strong>(a) Classifier-based.</strong> Train $f(A_t, E_{&lt;t}) \to \hat{G}$ to recover the original goal from action + history.</p>
+        <div class="math-block">
+            $$r(t) = \log P(G \mid A_t, E_{<t})$$
+        </div>
+
+        <p><strong>(b) Contrastive.</strong> Pull correct goal $G$ closer in embedding space, push random goal $G'$ away.</p>
+        <div class="math-block">
+            $$r(t) = \text{sim}(\text{enc}(A_t, E_{<t}),\; \text{enc}(G)) - \text{sim}(\text{enc}(A_t, E_{<t}),\; \text{enc}(G'))$$
+        </div>
+
+        <p><strong>(c) LLM-as-judge.</strong> Prompt an LLM to rate action-goal relevance 1–10. Crude but immediately deployable; distill into a lightweight reward model.</p>
+
+        <h3>$\varphi$-Reward and Reward Hacking</h3>
+
+        <p>
+            Reward hacking is fundamentally goal drift toward a proxy metric. 
+            $\varphi$-reward penalizes the drift itself, not just the outcome — making it a natural regularizer 
+            against hacking. However, see §6 for why this claim needs careful qualification.
+        </p>
+    </section>
+
+    <!-- Part 5: RSI Connection -->
+    <section id="rsi">
+        <h2><span class="section-num">5</span> Connection to Recursive Self-Improvement</h2>
+
+        <p>
+            The Weco RSI framework defines <em>what constitutes improvement</em> (evaluation $E$ increases) and 
+            the ignition condition $E(M(M)) > E(M)$. Goal Fidelity supplies the missing constraint: 
+            <em>how faithful is the optimizer during execution?</em>
+        </p>
+
+        <div class="insight success">
+            <div class="insight-label">Deepest Insight</div>
+            <p>
+                $\varphi$ decay may be an <strong>endogenous brake on RSI</strong>. As RSI proceeds, each successive improvement 
+                requires a longer horizon (low-hanging fruit is gone). Longer horizon → more $\varphi$ decay → 
+                each step yields less actual improvement. RSI convergence may not be the optimization space running out — 
+                it may be the optimizer's inability to maintain goal fidelity long enough.
+            </p>
+            <p style="margin-bottom:0">
+                <strong>Implication:</strong> The decay rate $\lambda$ is itself a dimension of optimizer capability. 
+                Training a more goal-faithful optimizer (lower $\lambda$) extends the effective improvement horizon, 
+                potentially unlocking improvements previously unreachable due to $\varphi$ decay.
+            </p>
+        </div>
+
+        <p>Key consequences:</p>
+        <ul>
+            <li>$\varphi$ decay → false-positive self-improvement (proxy rises but real gain is zero)</li>
+            <li>RSI ignition requires not just $E(M(M)) > E(M)$ but also $\lambda$ small enough that $\varphi > \varepsilon$ throughout the improvement horizon</li>
+            <li>Reducing $\lambda$ is itself a form of self-improvement — creating a meta-improvement loop</li>
+        </ul>
+    </section>
+
+    <!-- Part 6: Critique -->
+    <section id="critique">
+        <h2><span class="section-num">6</span> Critique: What's Actually Wrong</h2>
+
+        <h3>6.1 &ensp; Goal is Not a Fixed Signal</h3>
+        <p>
+            The mutual information formulation assumes $G$ is a fixed, well-defined random variable. 
+            In practice, goals are ambiguous. "Make this project better" has enormous entropy — 
+            different operationalizations aren't necessarily drift, they may be <em>legitimate refinement</em>.
+        </p>
+
+        <div class="insight critical">
+            <div class="insight-label">Fundamental Ambiguity</div>
+            <p style="margin-bottom:0">
+                $\varphi(t)$ cannot distinguish <strong>goal refinement</strong> (agent develops a better understanding 
+                of what $G$ means) from <strong>goal drift</strong> (agent abandons $G$). An agent that abandons a 
+                failing approach for a better one <em>looks like drift</em> under $\varphi$, but may actually be 
+                <em>more faithful</em> to the underlying intent.
+            </p>
+        </div>
+
+        <h3>6.2 &ensp; ResNet Analogy Misguides Method Design</h3>
+        <p>
+            In ResNets, signal decay is a <em>numerical pathway</em> problem: multiplying by factors &lt; 1. 
+            In agents, goal tokens <em>are still in the context</em> — nothing was numerically compressed. 
+            The issue is <em>attention weight competition</em>: recent, salient tokens win the attention budget.
+        </p>
+        <p>
+            The correct analogy may be <strong>working memory vs. long-term memory</strong>, or 
+            <strong>bounded rationality under finite attention</strong> (closer to behavioral economics than signal processing). 
+            Skip connections are solving the wrong problem.
+        </p>
+
+        <h3>6.3 &ensp; Stuck ≠ Fidelity Failure</h3>
+        <p>
+            A stuck agent may know exactly what the goal is. It's stuck because of <em>capability failure</em>, 
+            not fidelity failure. Including "Stuck" in the $\varphi$ framework dilutes explanatory power. 
+            $\varphi(t) \approx 0$ for a stuck agent is a symptom, not a diagnosis — the root cause is entirely different 
+            from goal drift.
+        </p>
+
+        <h3>6.4 &ensp; $\varphi$-Reward Cannot "Solve" Reward Hacking</h3>
+        <p>
+            By Goodhart's Law, any learned reward function will be hacked. If $\varphi$ is approximated by 
+            LLM-as-judge, the agent will learn to <em>look</em> goal-faithful to the judge without being so. 
+            $\varphi$-reward hacking is just reward hacking one level up.
+        </p>
+        <p>
+            The honest claim: $\varphi$-reward provides a <strong>process-level regularization</strong> that is 
+            <em>orthogonal</em> to outcome reward. Two imperfect signals with non-overlapping blind spots 
+            are better than one — not because either is perfect, but because they constrain each other.
+        </p>
+    </section>
+
+    <!-- Part 7: Reconstruction -->
+    <section id="reconstruction">
+        <h2><span class="section-num">7</span> Reconstruction: A Better Framework</h2>
+
+        <h3>7.1 &ensp; Causal Influence Instead of Mutual Information</h3>
+        <p>
+            Instead of asking "how much MI between $A_t$ and $G$?", ask the interventional question: 
+            "if $G$ were different, would $A_t$ change?"
+        </p>
+
+        <div class="math-block">
+            $$\varphi_{\text{causal}}(t) = \mathbb{E}\!\Big[\,D_{\text{KL}}\!\big(P(A_t \mid G, E_{<t}) \;\|\; P(A_t \mid E_{<t})\big)\,\Big]$$
+        </div>
+
+        <p>
+            This directly measures goal's <em>causal</em> influence on action. During legitimate goal refinement, 
+            changing $G$ would still change $A_t$ — so $\varphi_{\text{causal}}$ doesn't produce false positives.
+            Approximation is more direct: given the same $E_{&lt;t}$, substitute a different goal $G'$ 
+            and measure how much the action distribution shifts.
+        </p>
+
+        <h3>7.2 &ensp; Goal Grounding, Not Skip Connections</h3>
+        <p>
+            Instead of architectural modifications, use <strong>inference-time goal anchoring</strong>: 
+            every $k$ steps, force the agent to explain in natural language how its current actions serve 
+            the original goal. If the explanation doesn't hold up, trigger replanning.
+        </p>
+        <p>
+            This is a variant of chain-of-thought: <em>chain-of-goal-relevance</em>. No architecture changes, 
+            no retraining, immediately deployable, and the explanations are auditable.
+        </p>
+
+        <h3>7.3 &ensp; Separate Fidelity from Capability</h3>
+        <p>
+            A complete evaluation needs two axes:
+        </p>
+
+        <div class="math-block">
+            $$\underbrace{\varphi(t)}_{\text{fidelity: does the agent \textit{want} to serve the goal?}} \quad\times\quad \underbrace{\psi(t)}_{\text{capability: \textit{can} the agent serve the goal?}}$$
+        </div>
+
+        <table class="comparison">
+            <thead>
+                <tr>
+                    <th>Failure Mode</th>
+                    <th>$\varphi$ (fidelity)</th>
+                    <th>$\psi$ (capability)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Stuck</strong></td>
+                    <td>Preserved</td>
+                    <td>Collapses</td>
+                </tr>
+                <tr>
+                    <td><strong>Goal Drift</strong></td>
+                    <td>Rotates</td>
+                    <td>Preserved</td>
+                </tr>
+                <tr>
+                    <td><strong>Goal Degradation</strong></td>
+                    <td>Decays</td>
+                    <td>Decays</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p>
+            Now the three failure modes have <em>structural</em> definitions rather than ad-hoc pattern descriptions.
+        </p>
+    </section>
+
+    <!-- Verdict -->
+    <section id="verdict">
+        <h2><span class="section-num">8</span> Verdict: Keep, Fix, Discard</h2>
+
+        <div class="verdict-grid">
+            <div>
+                <h4 style="color: var(--green)">✅ Keep</h4>
+                <ul>
+                    <li>Goal signal decay in long-horizon agents is a structural problem</li>
+                    <li>Reward hacking as a special case of goal drift</li>
+                    <li>RSI convergence limited by optimizer goal fidelity</li>
+                    <li>$\varphi$ as orthogonal process reward signal</li>
+                </ul>
+            </div>
+            <div>
+                <h4 style="color: var(--amber)">⚠️ Fix</h4>
+                <ul>
+                    <li>MI definition → causal influence (avoid false positives from goal refinement)</li>
+                    <li>ResNet analogy → intuition aid only, don't derive methods from it</li>
+                    <li>"$\varphi$ solves reward hacking" → "$\varphi$ provides regularization"</li>
+                </ul>
+            </div>
+        </div>
+        <div class="verdict-grid">
+            <div>
+                <h4 style="color: var(--red)">❌ Discard</h4>
+                <ul>
+                    <li>"Stuck" as a $\varphi$ failure mode — it's capability failure</li>
+                    <li>Dual-stream skip connection architecture</li>
+                    <li>"One stone, three birds" narrative — too neat, masks real tradeoffs</li>
+                </ul>
+            </div>
+            <div>
+                <h4 style="color: var(--accent)">🔭 Most Promising Direction</h4>
+                <ul>
+                    <li>Formalize RSI + $\varphi$: "effective self-improvement horizon is bounded by the optimizer's goal fidelity decay rate $\lambda$"</li>
+                    <li>This speaks to fundamental limits of intelligence growth, not just a training trick</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <!-- Method Design -->
+    <section id="methods">
+        <h2><span class="section-num">9</span> Proposed Method Directions</h2>
+
+        <h3>Architecture-Level</h3>
+        <p>
+            <strong>Option A: Dual-stream (Skip Connection).</strong> 
+            Environment stream + goal stream, additive merge. Directly mirrors ResNet residual connections. 
+            <em>Concern: solving the wrong problem (see §6.2).</em>
+        </p>
+        <p>
+            <strong>Option B: Goal-as-Critic (more principled).</strong>
+            Goal is not fed as input (where it decays in attention) but used as a <em>critic/loss function</em>. 
+            Analogous to batch normalization: BN isn't an input, it's a constraint on each layer's output. 
+            Goal transforms from <em>information</em> (decays) to <em>constraint</em> (doesn't decay).
+        </p>
+
+        <h3>Training Pipeline</h3>
+        <pre><code>1. Collect trajectories on long-horizon tasks
+2. For each trajectory, compute φ̂(t) at every step
+3. Reward: R(τ) = α·outcome_reward + β·Σ_t φ̂(t)
+4. RL-tune model (PPO / GRPO / DPO variant)
+5. Iterate: better model → better trajectories → better φ estimates</code></pre>
+
+        <p>
+            Option B + $\varphi$-reward RL are naturally complementary: training internalizes goal fidelity, 
+            inference-time goal-as-critic provides runtime assurance.
+        </p>
+    </section>
+</main>
+
+<footer>
+    <p>
+        Working notes by Bingchen Zhao &amp; 沙沙 · March–April 2026<br>
+        Origin: DeepMind "Subgoal-driven Framework for Long-Horizon LLM Agents" + ResNet analogy + Weco RSI connection
+    </p>
+</footer>
+
+</body>
+</html>
